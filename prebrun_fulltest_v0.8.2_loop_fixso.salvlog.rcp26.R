@@ -1,0 +1,397 @@
+.libPaths(c("/projappl/project_2000994/project_rpackages", .libPaths())) 
+libpath <- .libPaths()[1]
+# library(devtools)
+# vPREBAS <- "master"   #### choose PREBAS version to run the model  "master" "v0.2.x"
+# install_github("ForModLabUHel/Rprebasso", ref=vPREBAS, force = TRUE)
+
+
+#### ATTENTION ####
+# NO CUTAREA LIMITS ACTIVE!! #
+
+
+
+library(Rprebasso)
+library(ggplot2)
+library(data.table)
+library(readxl)
+library(ggpubr)
+# plotting and summary functions
+source("r/functions.R")
+
+#### SETTINGS ####
+
+runs <- 1:20 # runs, integer vector
+
+
+fixsiteorder=0
+#distx <- 1 # disturbance switch 0/1
+pharvx <- 0 # pharvtrees for disturbance via thinning (0-1). 0: all damaged wood left in stand, 1: all collected/harvested
+pharv_salvage <- 0.9 # pharv for those plots that are salvage ligged. note: 0.9 should correspond to 'all harvested', as the rest is considered harvest residues in reg mgmt...
+salvlog <- T
+mgmtx <- "reg.updt.none1-2" # mgmt regime:
+# "reg.none1-3" = default management starting in yos 4 (i.e. after disturbance)
+# "reg.none1-2" = in year of dist (i.e. for salvlog=T)
+# "none" = well...
+addinf <- "_d1_salvT_rcp_hlim.updt"#"_fxba2_nodistrerun"
+regrowfact <- 0.5
+dist_x_1.5 <-  #switch to increase dist intensity by 50% (just multiply distvol...)
+harvprio.thresh <- 10
+### next: 20 runs nosalvlog_v0.ibfra
+# then: multirun_disteffectplot v0.6 for salvlog and nosalvlog
+# then: multiscenplotting, first for all, then create loop for all
+# --> common scales etc
+
+
+
+
+# LOADING DATA ####
+load("data/siteInfo_ps.gapf_v0.1.Rdata") #siteInfoX
+load("data/thinningmat_toinit_v0.1.Rdata")# thinmat
+#load("data/multiInitVar_gapf.ps_v0.1.Rdata")# multiInitVarX; no species indicated for regrowth layers
+load("data/harvlims_v0.1.Rdata") #harvlim_y1.98_plateau14
+
+load("data/harvlims_v2_91.2090.2100.Rdata") # harvlim_1991.2090, harvlim_1991.2100; based on recorded harvest 1991-2022; disaggregated from regional harvest data (1991-2014: metsäkeskus, 2015-22: maakunta)
+
+
+load("data/plotareas_v0.1.rData") #areasx
+load("data/thinmat_dists_v0.3_psgf.Rdata") #thinmat_dists_v0.3_psgf // version with regrowth!!
+load("data/multiInitVar_ps.gf_v0.2.Rdata") #multiInitVarX; v0.2 includes regrowth layer species indication; should work without disturbance as well, then nothing gets introduced in that layer and it stays empty (to check)
+load(paste0("data/thinmat_dists_v0.4_psgf_rgrfact", regrowfact, ".Rdata"))#thinmat_dists_v0.4_psgf
+
+
+
+load("data/thinmat_dists_v0.5_psgf_distvol*1.5.Rdata")# thinmat_dists_v0.5_psgf
+
+
+load("data/initCLcutRatio_fixba_v0.1.Rdata") # initCLcutRatio_yos0.10, fixBAinitClearcut_1; ba shares: automatically for devclasses >3, devclasses 1,2: based on yos 10 
+#load("data/cutareasX_v0.1.Rdata") #cutareasX, based on 2015-2020 means of most relevant maakuntas
+#load("data/cutareasX_plusccarea3.Rdata") # cutareasX_plusccarea3
+load("data/cutareasX_v0.2.Rdata") # updated for new higher harvlims (fc/mkta/1991-2022)
+
+
+
+
+
+# plot(cutareasX_plusccarea3[,1])
+# points(cutareasX[,1], col="red", pch=3)
+# cutareasX <- cutareasX_plusccarea3
+cutareasX <- cutareasX2
+cutareasX[1:40,1] <- cutareasX[1:40,1]*1.6
+
+
+harvlim_y1.98_plateau14
+#cutareasX[1:40,1] <- cutareasX[1:30,1]*10
+
+# load("data/siteorder139_test.R") # so1, so3, so9
+# 
+# so1[1:10,5]
+# so3[1:10,5]
+# so9[1:10,5]
+# 
+
+thinmat_dists_v0.4_psgf[2399, ,]
+
+
+
+
+
+#load("data/prebruns_devclass3init_v0.1.Rdata") # for checking init values
+
+av_gf<- fread("data/gfdat_laststage_v0.1.csv")
+av_ps<- fread("data/psdat_laststage_v0.1.csv")
+
+
+# transect weather data (provided manually by francesco)
+#load("data/weatherTran.rda")
+
+# UPDATE
+# new weather data: RCP 2.6 CanESM2 AOI means, see
+load("data/weather_aoimeans_91-2090_r26_canesm.Rdata")
+
+# legacy
+# extract/convert climate data
+# values from transect weather data
+# there: 20 years *365d, for all 7 transect sites
+# for now: identical weather data from site 2
+# -> one climID
+
+
+#### WEATHER DATA ####
+# transectno <- 2
+# 
+# par_20y_1s <- PARtran[transectno,]
+# par <- matrix(rep(par_20y_1s, 5), 1, 365*100)
+# tair_20y_1s <- TAirtran[transectno,]
+# tair <- matrix(rep(tair_20y_1s, 5), 1, 365*100)
+# precip_20y_1s <- Preciptran[transectno,]
+# precip <- matrix(rep(precip_20y_1s, 5), 1, 365*100)
+# vpd_20y_1s <- VPDtran[transectno,]
+# vpd <- matrix(rep(vpd_20y_1s, 5), 1, 365*100)
+# co2_20y_1s <- CO2tran[transectno,]
+# co2 <- matrix(rep(co2_20y_1s, 5), 1, 365*100)
+
+# //legacy
+
+#### SIMPLE ADD INFO ####
+nSites <- nrow(siteInfoX)
+maxNlayers <- 6
+nYears <- 100
+
+
+#### THINNING MATRIX #### 
+# pharvtrees: ratio of windthrown trees that are collected
+# # 0 = all left in stand, 1=all collected/harvested
+# # note: no salvage logging besides directly damaged trees whatsoever
+# if(distx==1){
+#   thinmatx<- thinmat_dists_v0.4_psgf
+#   # distthin<- which(thinmat_pharvtest[,,"pHarvTrees"]==1)
+#   # thinmat_pharvtest[,,"pHarvTrees"][distthin] <- pharvx
+#   
+#   thinmatx[,,"pHarvTrees"] <- pharvx
+#   
+#   
+#   
+#   
+# }
+# 
+# 
+# # disturbance switch off: untampered thinning matrix
+# if(distx==0) thinmatx <- thinmat
+# 
+
+#### HARVEST TARGET/LIMIT ####
+# meanrem_plot=3
+# harvlim<- matrix(rep(nSites*meanrem_plot*areasx[1],100), ncol=1, nrow=100)
+if(mgmtx=="reg.none1-3"){
+  harvlim_stat<- matrix(harvlim_y1.98_noharvprior01_plateau14*1000, ncol=1, nrow=100)
+  harvlim_stat[1:3,1] <- 100
+  defaultThinx <- 1.
+  ClCutx <- 1.
+}
+if(mgmtx=="reg.none1-2"){
+  harvlim_stat<- matrix(harvlim_y1.98_plateau14*1000, ncol=1, nrow=100)
+  harvlim_stat[1:2,1] <- 100
+  defaultThinx <- 1.
+  ClCutx <- 1.
+}
+if(mgmtx=="reg.updt.none1-2"){
+  harvlim_stat<- matrix(harvlim_1991.2090*1000, ncol=1, nrow=100)
+  harvlim_stat[1:2,1] <- 100
+  defaultThinx <- 1.
+  ClCutx <- 1.
+}
+if(mgmtx=="reg.updt.full"){
+  harvlim_stat<- matrix(harvlim_1991.2090*1000, ncol=1, nrow=100)
+  defaultThinx <- 1.
+  ClCutx <- 1.
+}
+if(mgmtx=="none"){
+  harvlim_stat<- matrix(harvlim_y1.98_noharvprior01_plateau14*1000, ncol=1, nrow=100)
+  harvlim_stat[1:3,1] <- 100
+  defaultThinx <- 0.
+  ClCutx <- 0.
+}
+
+
+
+### siteorder / salvage logging stuff
+
+
+
+av_gf[, vkilled_tot:=max(vkilled_tot), by=id] # gapfilling: some undisturbed cohorts in diturbed plots have vkilled_tot == 0, leads to double-accounting as disturbed and undisturbed
+if(salvlog==T){
+  if(dist_x_1.5==F){
+    av_gf[vkilled_tot>=harvprio.thresh, harv_prior:=T]
+    av_gf[vkilled_tot<harvprio.thresh, harv_prior:=F]
+    av_ps[V_killedstorm>=harvprio.thresh, harv_prior:=T]
+    av_ps[V_killedstorm<harvprio.thresh, harv_prior:=F]
+    
+    sites_harvprio<- c(av_ps[V_killedstorm>=harvprio.thresh, unique(id)], av_gf[vkilled_tot>=harvprio.thresh, unique(id)])
+    sites_noharvprio<- c(av_ps[V_killedstorm<harvprio.thresh, unique(id)], av_gf[vkilled_tot<harvprio.thresh, unique(id)])
+    
+    n_harvprio <- length(sites_harvprio)
+    n_noharvprio <- length(sites_noharvprio)
+  }
+  if(dist_x_1.5==T){# a bit awkward, but consistent. 
+    av_gf[vkilled_tot*1.5>=harvprio.thresh, harv_prior:=T]
+    av_gf[vkilled_tot*1.5<harvprio.thresh, harv_prior:=F]
+    av_ps[V_killedstorm*1.5>=harvprio.thresh, harv_prior:=T]
+    av_ps[V_killedstorm*1.5<harvprio.thresh, harv_prior:=F]
+    
+    sites_harvprio<- c(av_ps[V_killedstorm*1.5>=harvprio.thresh, unique(id)], av_gf[vkilled_tot>=harvprio.thresh, unique(id)])
+    sites_noharvprio<- c(av_ps[V_killedstorm*1.5<harvprio.thresh, unique(id)], av_gf[vkilled_tot<harvprio.thresh, unique(id)])
+    
+    n_harvprio <- length(sites_harvprio)
+    n_noharvprio <- length(sites_noharvprio)
+  }
+  
+  
+  
+  
+  #  used in loop to prioritise disturbed plots 
+}
+# change pharvtrees of salv logged sites in thinmat processing below. 
+n_harvprio
+
+# trun$HarvLim
+# trun$totHarv
+# harvlim_stat2 <- harvlim_stat
+# harvlim_stat2[1:5,1] <- 100
+# harvlim_nomgmt <- harvlim_stat2
+# harvlim_nomgmt[,1] <- 100
+
+#### PREBAS LOOP RUNS ####
+thinmat_dists_v0.4_psgf[2399,,]
+
+distxs <- 0:1
+
+
+
+for(runx in runs){
+  print(paste("run:", runx))
+  
+  for(distx in distxs){
+    print(paste("dist", distx))
+    if(distx==1){
+      if(dist_x_1.5==F) thinmatx<- thinmat_dists_v0.4_psgf
+      if(dist_x_1.5==T) thinmatx<- thinmat_dists_v0.5_psgf
+      thinmatx[,,"pHarvTrees"] <- pharvx
+      
+      if(salvlog){
+        
+        thinmatx[sites_harvprio,4:6,"pHarvTrees"] <- pharv_salvage
+        
+      }
+      
+      
+      
+      
+      
+      
+      
+    }
+    # disturbance switch off: untampered thinning matrix (just init)
+    if(distx==0) thinmatx <- thinmat
+    
+    
+    
+    # CONTROLLING SITE ORDER FOR SALVAGE LOGGING PRIORISATION ####
+    
+    if(distx==1 & salvlog==T){
+      # UPDATE: prioritise sites for 5 years, just to make sure that there's enough time to conduct all salvage loggings (lower thresholds and dist'*1.5...)
+      #siteorderX
+      # legacy, randomises siteorders across all simyears. use autogenerated siteorder from nodistrun for now. reorder yos 3 only.
+      # siteorderx <- matrix(9999, nrow=nsites, ncol=nyears)
+      # for(yearx in c(1:nyears)){
+      #   siteorderX[,yearx] <- sample(1:nsites, nsites, replace=F)
+      # }
+      
+      # UPDATE: previously, the siteorder of the prioritised stands (dist>10m3) was randomised each year for 3-5 years. all directly damaged volume is collected in the year of disturbance. salvage logging continues for 3-5 years in order to be able to go through all prioritised stands.
+      # problem with that: the prioritised stands are tapio-managed until the harvlim is met, but the thinningmatrix/disturbance-induced harvests further down the siteorder list are still conducted in the year of disturbance, and (correctly) accounted for in totharv. --> harvlim is exceeded by 2-3million m3 in year of disturbance
+      
+      # solution: keep identical order of the prioritised stands, let the harvest limit be exceeded in the year of disturbance, and reduce the harvest limit by the overshoot in the next year
+      
+      siteorderX[1:n_harvprio,3] <- sites_harvprio #sample >10m3 disturbed sites first...
+      siteorderX[(n_harvprio+1):(n_harvprio+n_noharvprio),3] <- sample(sites_noharvprio, length(sites_noharvprio), replace=F) #... then rest.
+      ## !! these are then accounting for all harvests in year of disturbance, and salvage logging is not fully conducted (because harvesting stops before it reaches the end of harvprio sites)
+      ## --> continue like this in the next 2 years as well
+      # directly damaged wood still all collected in year of disturbance, but that should be fine
+      siteorderX[1:n_harvprio,4] <- sites_harvprio #sample/UPDATE: INSERT/ >10m3 disturbed sites first...
+      siteorderX[(n_harvprio+1):(n_harvprio+n_noharvprio),4] <- sample(sites_noharvprio, length(sites_noharvprio), replace=F) #... then rest.
+      siteorderX[1:n_harvprio,5] <- sites_harvprio
+      siteorderX[(n_harvprio+1):(n_harvprio+n_noharvprio),5] <- sample(sites_noharvprio, length(sites_noharvprio), replace=F) #... then rest.
+      # siteorderX[1:n_harvprio,6] <- sites_harvprio
+      # siteorderX[(n_harvprio+1):(n_harvprio+n_noharvprio),6] <- sample(sites_noharvprio, length(sites_noharvprio), replace=F) #... then rest.
+      # siteorderX[1:n_harvprio,7] <- sites_harvprio
+      # siteorderX[(n_harvprio+1):(n_harvprio+n_noharvprio),7] <- sample(sites_noharvprio, length(sites_noharvprio), replace=F) #... then rest.
+      # 
+    }
+    
+    
+    if(fixsiteorder==1 & distx==0){ #ordererd by siteID until end of salvlogperiod, after that randomised (but identical within run)
+      siteorderX <- matrix(rep(1:nSites, 100), ncol=100, nrow=nSites, byrow=F)
+      for(y in 7:100){
+        siteorderX[,y] <- sample(1:nSites, nSites, replace=T)
+      }
+
+
+    }
+ 
+    #### INITIALISE PREBAS ####
+    initPrebas=InitMultiSite(nYearsMS = rep(nYears, nSites), 
+                             #initPrebas=initmultisite2(nYearsMS = rep(nYears, nSites), 
+                             #siteInfo=as.matrix(si10), 
+                             #multiInitVar=as.array(miv10), 
+                             siteInfo=as.matrix(siteInfoX), 
+                             multiInitVar=as.array(multiInitVarX),
+                             area=areasx,
+                             #mortMod = 1.,
+                             #multiThin=thinmat, #no disturbances, just init via thinmat
+                             #multiThin=thinmat_dists_v0.4_psgf,
+                             multiThin=thinmatx, 
+                             multiNthin=rep(9, nSites),
+                             defaultThin = defaultThinx,
+                             ClCut = ClCutx, 
+                             fixBAinitClearcut = 1.,
+                             initCLcutRatio=as.matrix(initCLcutRatio_yos0.10),
+                             PAR = par,
+                             TAir = tair,
+                             VPD = vpd,
+                             Precip = precip,
+                             CO2 = co2)
+    initPrebas$siteInfo[1,2] <- 1 # first climID changed to 2, for whatever reason.
+    
+    #### RUN PREBAS ####
+    if(distx==0){
+      pout<- regionPrebas(initPrebas, HarvLim=harvlim_stat, cutAreas=cutareasX)
+      # pout<- regionPrebas(initPrebas, HarvLim=harvlim_stat)
+    }
+    if(distx==1){
+      #pout<- regionPrebas(initPrebas, HarvLim=harvlim_stat, siteOrder = siteorderX)
+      pout<- regionPrebas(initPrebas, HarvLim=harvlim_stat, siteOrder = siteorderX, cutAreas=cutareasX)
+    }
+    
+    # !! first 3 yos set to low harvests to check dist via thin
+    
+    runname <- paste0("dist", distx, "_pharv", pharvx, "_mgmt.", mgmtx, addinf, "_run", runx)
+    
+    
+    moutxx <- pout$multiOut
+    cutareasxx <- pout$cutAreas
+    harvlimxx <- pout$HarvLim
+    totharvxx <- pout$totHarv
+    siteorderxx <-pout$siteOrder
+    thinmatxx <-pout$thinning
+    
+    
+    save(moutxx, cutareasxx, harvlimxx, totharvxx, siteorderxx, file=paste0("data/prebasout/pout_", runname, ".Rdata"))
+    
+    print(paste("Run", runname, "saved. SiteOrder: ", pout$siteOrder[42, 42], "..." ))
+    
+    
+    if(distx==0){
+      siteorderX <- pout$siteOrder
+    }
+    if(distx==1){
+      rm(siteorderX)
+    }
+    
+    
+    
+    vmeans <- data.table(year=1998:2097, vmean=apply(moutxx[,,"V",,1], 2, sum, na.rm=T)/dim(moutxx)[1])
+    print(ggplot(vmeans, aes(x=year, y=vmean))+
+            geom_line()+
+            ggtitle(paste(runname))+
+            ylim(0, max(vmeans$vmean)))
+    
+  }
+  
+}
+
+
+
+
+
+
+
+
