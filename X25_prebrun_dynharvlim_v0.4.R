@@ -54,7 +54,7 @@ if(F){# do not install within batchjobs; several instances running this simultan
 }
 if(F){# do not install within batchjobs; several instances running this simultaneously will fail 
   library(devtools)
-  vPREBAS <- "update.reineke"   #### choose PREBAS version to run the model  "master" "v0.2.x"
+  vPREBAS <- "master"   #### choose PREBAS version to run the model  "master" "v0.2.x"
   install_github("jonathanholder/Rprebasso", ref=vPREBAS, force = F)
 }
 
@@ -124,7 +124,7 @@ if(F){ # externalise these settings for scenruns
   mgmtreactswitch = F
   
 }
-if(T){ # testing sbatch settings, segment error occurring if run as batch job
+if(F){ # testing sbatch settings, segment error occurring if run as batch job
   dynharvlim <- 0.7
   
   addinfo00 <- "ccl0.8_rnk.old"
@@ -1389,8 +1389,7 @@ for(runx in runs){
     
     
     #### INITIALISE PREBAS ####
-    
-    
+
     ##### 2510 TROUBLESHOOTING ####
     #ts25
     
